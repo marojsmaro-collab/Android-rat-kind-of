@@ -9,11 +9,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-34" \
+            "build-tools;34.0.0" \
+            "platform-tools"
+
+      - uses: gradle/actions/setup-gradle@v3
 
       - name: Generate Android projects
         run: |
@@ -21,11 +31,11 @@ jobs:
           import os, textwrap
 
           def w(path, content):
-              os.makedirs(os.path.dirname(path), exist_ok=True) if os.path.dirname(path) else None
+              d = os.path.dirname(path)
+              if d: os.makedirs(d, exist_ok=True)
               with open(path, 'w') as f:
                   f.write(textwrap.dedent(content).lstrip())
 
-          # ---------- root ----------
           w('settings.gradle', '''
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
@@ -42,7 +52,6 @@ jobs:
           android.useAndroidX=true
           ''')
 
-          # ---------- target (agent) ----------
           w('target/build.gradle', '''
           plugins { id 'com.android.application' }
           android {
@@ -157,12 +166,8 @@ jobs:
               private final Listener listener;
               private volatile WebSocket ws;
               public RelayClient(String url, Listener listener) {
-                  this.url = url;
-                  this.listener = listener;
-                  this.client = new OkHttpClient.Builder()
-                          .readTimeout(0, TimeUnit.MILLISECONDS)
-                          .pingInterval(20, TimeUnit.SECONDS)
-                          .build();
+                  this.url = url; this.listener = listener;
+                  this.client = new OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).pingInterval(20, TimeUnit.SECONDS).build();
               }
               public void connect() {
                   Request req = new Request.Builder().url(url).build();
@@ -320,6 +325,4 @@ jobs:
                       startForeground(1, n, types);
                   } else startForeground(1, n);
               }
-              @Override public int onStartCommand(Intent intent, int flags, int startId) { return START_STICKY; }
-              @Override public IBinder onBind(Intent intent) { return null; }
-        
+              @Override public int onStartCommand(Intent intent, int
